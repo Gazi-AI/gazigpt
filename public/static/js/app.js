@@ -335,7 +335,8 @@ const DOM = {
 };
 
 // ─── INIT ────────────────────────────────────
-let logoSrc = ''; // agent.py'deki LOGO değişkeninden gelir
+const DEFAULT_LOGO_SRC = '/static/assets/gazigpt-logo.svg';
+let logoSrc = DEFAULT_LOGO_SRC;
 
 document.addEventListener('DOMContentLoaded', () => {
     state.projects = loadProjectsFromStorage();
@@ -355,20 +356,20 @@ async function loadLogo() {
         const data = await res.json();
         if (data.logo) {
             logoSrc = data.logo;
-            applyLogoToEmptyState();
         }
         if (data.context_limits) {
             state.contextLimits = { ...state.contextLimits, ...data.context_limits };
             updateContextMeter();
         }
-    } catch (e) { /* logo yoksa varsayılan SVG kalır */ }
+    } catch (e) { /* API geçici olarak kapalıysa yerel logo kullanılır */ }
+    applyLogoToEmptyState();
 }
 
 function applyLogoToEmptyState() {
     if (!logoSrc) return;
     const logoIcon = document.querySelector('.logo-icon');
     if (logoIcon) {
-        logoIcon.innerHTML = `<img src="${logoSrc}" alt="GaziGPT" style="width:64px;height:64px;border-radius:14px;object-fit:cover;">`;
+        logoIcon.innerHTML = `<img src="${logoSrc}" alt="GaziGPT" onerror="this.onerror=null;this.src='${DEFAULT_LOGO_SRC}';" style="width:64px;height:64px;border-radius:14px;object-fit:cover;">`;
         logoIcon.style.background = 'transparent';
         logoIcon.style.border = 'none';
     }
@@ -1941,7 +1942,7 @@ function createStreamingMessage(timestamp) {
 
 /** Logo varsa img (arkas\u0131 transparent), yoksa emoji d\u00f6ner */
 function getAssistantAvatar() {
-    if (logoSrc) return `<img src="${logoSrc}" alt="GaziGPT" style="width:36px;height:36px;border-radius:8px;object-fit:cover;">`;
+    if (logoSrc) return `<img src="${logoSrc}" alt="GaziGPT" onerror="this.onerror=null;this.src='${DEFAULT_LOGO_SRC}';" style="width:36px;height:36px;border-radius:8px;object-fit:cover;">`;
     return '✨';
 }
 

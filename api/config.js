@@ -3,7 +3,7 @@ export const config = {
 };
 
 export default async function handler(req) {
-  const logo = "https://image2url.com/r2/default/images/1775496915249-8137449f-463e-4374-93ea-eb4b8c31cdc5.png";
+  const logo = "/static/assets/gazigpt-logo.svg";
   
   return new Response(JSON.stringify({
     logo: logo,
