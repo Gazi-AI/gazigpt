@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "test": "node --check server.js && node --check api/chat/stream.js"
+    "test": "node --check server.js && node --check api/chat/stream.js",
+    "deploy": "wrangler deploy",
+    "preview": "wrangler dev"
   },
   "repository": {
     "type": "git",
@@ -23,5 +25,8 @@
   "dependencies": {
     "@cloudflare/puppeteer": "^1.1.0",
     "puppeteer-core": "^25.3.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.112.0"
   }
 }
