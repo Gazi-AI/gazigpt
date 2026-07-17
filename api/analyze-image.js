@@ -7,7 +7,13 @@ function makeSessionHash() {
 }
 
 function cleanOutput(text, task) {
-  if (typeof text !== 'string') return text;
+  if (typeof text !== 'string') {
+    try {
+      return JSON.stringify(text);
+    } catch(e) {
+      return String(text);
+    }
+  }
   
   // Format task key to match Python output dictionary key, e.g. <DETAILED_CAPTION>
   const key = `<${task.toUpperCase().replace(/ /g, '_')}>`;
@@ -20,9 +26,7 @@ function cleanOutput(text, task) {
 }
 
 async function runGradioTask(serverPath, filename, taskPrompt) {
-  const sessionHash = makeSessionHash();
-  
-  const joinRes = await fetch('https://gokaygokay-florence-2.hf.space/queue/join', {
+  const callRes = await fetch('https://gokaygokay-florence-2.hf.space/call/process_image', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -31,21 +35,19 @@ async function runGradioTask(serverPath, filename, taskPrompt) {
         taskPrompt,
         "",
         "microsoft/Florence-2-large"
-      ],
-      event_data: null,
-      fn_index: 4,
-      session_hash: sessionHash
+      ]
     })
   });
 
-  if (!joinRes.ok) {
-    throw new Error(`Queue join failed: ${joinRes.statusText}`);
+  if (!callRes.ok) {
+    throw new Error(`Call request failed: ${callRes.statusText}`);
   }
 
-  const dataRes = await fetch(`https://gokaygokay-florence-2.hf.space/queue/data?session_hash=${sessionHash}`);
-  if (!dataRes.ok) {
-    throw new Error(`Queue stream failed: ${dataRes.statusText}`);
-  }
+  const { event_id } = await callRes.json();
+  if (!event_id) throw new Error('No event_id returned');
+
+  const dataRes = await fetch(`https://gokaygokay-florence-2.hf.space/call/process_image/${event_id}`);
+  if (!dataRes.ok) throw new Error(`Stream failed: ${dataRes.statusText}`);
 
   const reader = dataRes.body.getReader();
   const decoder = new TextDecoder();
@@ -59,18 +61,16 @@ async function runGradioTask(serverPath, filename, taskPrompt) {
     const lines = buffer.split('\n');
     buffer = lines.pop();
 
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        const event = JSON.parse(line.substring(6));
-        if (event.msg === 'process_completed') {
-          if (event.success && event.output && event.output.data) {
-            return cleanOutput(event.output.data[0], taskPrompt);
-          } else {
-            throw new Error(event.output?.error || 'Process completed with error');
-          }
-        } else if (event.msg === 'process_failed' || event.msg === 'queue_full') {
-          throw new Error(`Gradio task failed: ${event.message || event.msg}`);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.startsWith('event: complete')) {
+        const dataLine = lines[i+1];
+        if (dataLine && dataLine.startsWith('data: ')) {
+           const parsedData = JSON.parse(dataLine.substring(6));
+           return cleanOutput(parsedData[0], taskPrompt);
         }
+      } else if (line.startsWith('event: error')) {
+        throw new Error('Gradio task error');
       }
     }
   }

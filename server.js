@@ -11,6 +11,7 @@ const __dirname = path.dirname(__filename);
 const rootDir = __dirname;
 
 const PORT = 3000;
+const ENABLE_FILE_LOG = process.env.GAZIGPT_FILE_LOG === 'true';
 
 const mimeTypes = {
   '.html': 'text/html',
@@ -68,8 +69,15 @@ async function runEdgeHandler(handlerModule, nodeReq, nodeRes) {
   }
 }
 
+function fileLog(msg) {
+    if (ENABLE_FILE_LOG) {
+      fs.appendFileSync('server_debug.log', new Date().toISOString() + ' - ' + msg + '\n');
+    }
+    console.log(msg);
+}
+
 const server = http.createServer(async (req, res) => {
-  console.log(`[${req.method}] ${req.url}`);
+  fileLog(`[${req.method}] ${req.url}`);
 
   if (req.method === 'OPTIONS') {
     res.writeHead(200, {
@@ -91,8 +99,39 @@ const server = http.createServer(async (req, res) => {
 
     if (fs.existsSync(apiFilePath)) {
       try {
-        const module = await import(`file://${apiFilePath}?t=${Date.now()}`);
-        await runEdgeHandler(module, req, res);
+        // Keep browser.js cached so an agent session can reuse its browser
+        // between separate tool requests.
+        const module = await import(urlPath === '/api/browser'
+          ? `file://${apiFilePath}`
+          : `file://${apiFilePath}?t=${Date.now()}`);
+        if (urlPath === '/api/browser') {
+            // browser.js is a standard Node.js function, not Edge
+            
+            // Read body
+            let body = '';
+            req.on('data', chunk => body += chunk.toString());
+                req.on('end', async () => {
+                    req.body = body ? JSON.parse(body) : {};
+                    fileLog(`[BrowserAction] ${req.body.action || 'unknown'} session=${req.body.sessionId || 'default'}`);
+                    
+                    // Mock res object
+                const mockRes = {
+                    status: function(code) {
+                        this.statusCode = code;
+                        return this;
+                    },
+                    json: function(data) {
+                        fileLog(`[BrowserResult] ${req.body.action || 'unknown'} captcha=${Boolean(data?.captcha)} error=${data?.error ? String(data.error).slice(0, 120) : 'none'}`);
+                        res.writeHead(this.statusCode || 200, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify(data));
+                    }
+                };
+                
+                await module.default(req, mockRes);
+            });
+        } else {
+            await runEdgeHandler(module, req, res);
+        }
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Failed to load api route: ' + err.message }));
@@ -114,7 +153,9 @@ const server = http.createServer(async (req, res) => {
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     const ext = path.extname(filePath);
     const contentType = mimeTypes[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType });
+    const headers = { 'Content-Type': contentType };
+    if (ext === '.js') headers['Cache-Control'] = 'no-store';
+    res.writeHead(200, headers);
     fs.createReadStream(filePath).pipe(res);
   } else {
     res.writeHead(404, { 'Content-Type': 'text/plain' });

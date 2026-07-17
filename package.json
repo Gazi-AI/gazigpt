@@ -1,0 +1,27 @@
+{
+  "name": "gazigptt",
+  "version": "1.0.0",
+  "description": "<div align=\"center\">",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node --check server.js && node --check api/chat/stream.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gazi-AI/gazigpt.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Gazi-AI/gazigpt/issues"
+  },
+  "homepage": "https://github.com/Gazi-AI/gazigpt#readme",
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/puppeteer": "^1.1.0",
+    "puppeteer-core": "^25.3.0"
+  }
+}
